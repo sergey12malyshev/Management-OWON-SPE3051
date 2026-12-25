@@ -126,8 +126,6 @@ class OwonPSUWindow:
             [sg.HorizontalSeparator()],
             [sg.Text('Статус:', size=(8, 1)), sg.Text('', key='-STATUS-',
                                                        text_color='yellow')],
-            [sg.Button('Обновить измерения', key='-REFRESH-', size=(18, 1)),
-             sg.Button('Выход', key='-EXIT-', size=(10, 1))],
         ]
         return layout
 
@@ -222,8 +220,6 @@ class OwonPSUWindow:
                 self._handle_output(True)
             elif event == '-OUT_OFF-':
                 self._handle_output(False)
-            elif event == '-REFRESH-':
-                self._update_measurements()
 
             # Периодическое обновление измерений (неблокирующее)
             now = time.time()
