@@ -115,6 +115,7 @@ class OwonPSUWindow:
             self._select_target('V')
             self._set_status(f'Connected: {port}', 'light green')
             self._refresh_display()
+            self._update_onoff_button()
 
         except Exception as e:
             print(f"Connection error: {e!r}")
@@ -153,6 +154,7 @@ class OwonPSUWindow:
         if self.window:
             self._set_controls_enabled(False)
             self._refresh_display()
+            self._update_onoff_button()
 
     def _read_initial_state(self):
         """Read current setpoints and limits from the device."""
@@ -182,6 +184,9 @@ class OwonPSUWindow:
         panel_bg = '#1A1A1A'
         screen_bg = '#080D1A'
         sub_bg = '#122038'
+
+        input_font = ('Consolas', 12)
+        input_pad = (4, 4)
 
         def panel_button(text, key, size=(8, 1)):
             return sg.Button(
@@ -260,15 +265,25 @@ class OwonPSUWindow:
             pad=(6, 6)
         )
 
-        # --- Buttons row (without knob drawing) ---
+        # --- Buttons grid (On/Off aligned with Display and Memory) ---
         controls_frame = sg.Frame(
             '', [
                 [
                     sg.Column([
                         [panel_button('V', '-BTN_V-'), panel_button('I', '-BTN_I-')],
                         [panel_button('OVP', '-BTN_OVP-'), panel_button('OCP', '-BTN_OCP-')],
-                        [panel_button('Display', '-BTN_DISPLAY-'),
-                         panel_button('Memory', '-BTN_MEMORY-')],
+                        [
+                            panel_button('Display', '-BTN_DISPLAY-'),
+                            panel_button('Memory', '-BTN_MEMORY-'),
+                            sg.Button(
+                                'On/Off', key='-BTN_ONOFF-', size=(9, 1),
+                                font=('Segoe UI', 11, 'bold'),
+                                button_color=('#000000', '#A8A8A8'),
+                                disabled_button_color=btn_disabled_color,
+                                disabled=True,
+                                pad=(4, 4)
+                            ),
+                        ],
                     ], background_color=panel_bg, pad=(4, 4)),
                 ],
             ],
@@ -277,19 +292,6 @@ class OwonPSUWindow:
             expand_x=True,
             pad=(0, 0)
         )
-
-        # --- On/Off row ---
-        onoff_row = [
-            sg.Push(background_color=panel_bg),
-            sg.Button(
-                'On/Off', key='-BTN_ONOFF-', size=(12, 2),
-                font=('Segoe UI', 12, 'bold'),
-                button_color=('#000000', '#BDBDBD'),
-                disabled_button_color=btn_disabled_color,
-                disabled=True
-            ),
-            sg.Push(background_color=panel_bg),
-        ]
 
         # --- Setpoint editor strip ---
         editor_frame = sg.Frame(
@@ -304,12 +306,13 @@ class OwonPSUWindow:
                     sg.Text('Value:', size=(6, 1),
                             font=('Segoe UI', 10), text_color='#CCCCCC',
                             background_color=panel_bg),
-                    sg.InputText('0.0', key='-VALUE-', size=(8, 1),
-                                 font=('Consolas', 11),
+                    sg.InputText('0.0', key='-VALUE-', size=(10, 1),
+                                 font=input_font,
                                  background_color='#1E1E1E',
                                  text_color='#FFFFFF',
                                  justification='center',
-                                 disabled=True),
+                                 disabled=True,
+                                 pad=input_pad),
                     sg.Button('-', key='-KNOB_DOWN-', size=(3, 1),
                               font=('Segoe UI', 10, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
@@ -324,10 +327,11 @@ class OwonPSUWindow:
                             font=('Segoe UI', 10), text_color='#CCCCCC',
                             background_color=panel_bg),
                     sg.Combo(['0.01', '0.1', '1.0'], default_value='0.1',
-                             key='-STEP-', size=(5, 1), readonly=True,
-                             font=('Consolas', 10),
+                             key='-STEP-', size=(6, 1), readonly=True,
+                             font=input_font,
                              background_color='#1E1E1E',
-                             text_color='#FFFFFF'),
+                             text_color='#FFFFFF',
+                             pad=input_pad),
                     sg.Button('Apply', key='-APPLY-', size=(7, 1),
                               font=('Segoe UI', 10, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
@@ -341,20 +345,11 @@ class OwonPSUWindow:
             pad=(6, 2)
         )
 
-        # --- Bottom terminals (no USB port, no text labels) ---
-        terminals_canvas = sg.Canvas(
-            size=(430, 68),
-            background_color=panel_bg,
-            key='-TERMINALS-'
-        )
-
         panel_frame = sg.Frame(
             '', [
                 [display_frame],
                 [controls_frame],
-                onoff_row,
                 [editor_frame],
-                [terminals_canvas],
             ],
             background_color=panel_bg,
             border_width=2,
@@ -370,7 +365,8 @@ class OwonPSUWindow:
                     sg.Text('COM port:', size=(9, 1),
                             font=('Segoe UI', 10), text_color='#CCCCCC'),
                     sg.Combo(ports, default_value=selected_port, key='-PORT-',
-                             size=(12, 1), readonly=True, font=('Consolas', 10)),
+                             size=(16, 1), readonly=True, font=input_font,
+                             pad=input_pad),
                     sg.Button('Refresh', key='-REFRESH_PORTS-', size=(8, 1),
                               font=('Segoe UI', 9)),
                     sg.Button('Connect', key='-CONNECT-', size=(10, 1),
@@ -398,25 +394,6 @@ class OwonPSUWindow:
         return layout
 
     # ------------------------------------------------------------------
-    # Canvas drawing
-    # ------------------------------------------------------------------
-    def _draw_terminals(self):
-        canvas = self.window['-TERMINALS-'].TKCanvas
-        canvas.delete('all')
-
-        # Minus terminal (black)
-        canvas.create_oval(75, 10, 125, 60, outline='#AAAAAA', width=2, fill='#050505')
-
-        # Warning triangle (outline only)
-        canvas.create_polygon(175, 52, 190, 24, 205, 52, outline='#FFD000', fill='#221A00')
-
-        # GND terminal (green)
-        canvas.create_oval(240, 10, 290, 60, outline='#AAAAAA', width=2, fill='#00A040')
-
-        # Plus terminal (red)
-        canvas.create_oval(325, 10, 375, 60, outline='#AAAAAA', width=2, fill='#D02020')
-
-    # ------------------------------------------------------------------
     # UI helpers
     # ------------------------------------------------------------------
     def _set_controls_enabled(self, enabled):
@@ -433,6 +410,15 @@ class OwonPSUWindow:
                 self.window[k].update(disabled=not enabled)
             except Exception:
                 pass
+
+    def _update_onoff_button(self):
+        """Highlight On/Off button in cyan when output is active."""
+        if not self.window:
+            return
+        if self.connected and self.output_state:
+            self.window['-BTN_ONOFF-'].update(button_color=('#000000', '#00CCFF'))
+        else:
+            self.window['-BTN_ONOFF-'].update(button_color=('#000000', '#A8A8A8'))
 
     def _set_status(self, message, color='yellow'):
         if self.window:
@@ -530,6 +516,7 @@ class OwonPSUWindow:
             on_color = ('#00FF00' if (self.output_state and not self.display_dimmed)
                         else '#1E3A1E')
             self.window['-ST_ON-'].update(text_color=on_color)
+            self._update_onoff_button()
 
         except Exception as e:
             self._set_status(f'Measurement error: {e!r}', 'red')
@@ -609,6 +596,7 @@ class OwonPSUWindow:
                 self.output_start_time = None
             self.output_state = new_state
             self._refresh_display()
+            self._update_onoff_button()
             self._set_status('Output ON' if new_state else 'Output OFF',
                              'light green' if new_state else 'yellow')
         except Exception as e:
@@ -674,11 +662,11 @@ class OwonPSUWindow:
             finalize=True,
             resizable=True,
             element_justification='center',
-            size=(600, 640),
+            size=(590, 500),
         )
 
-        self._draw_terminals()
         self._refresh_display()
+        self._update_onoff_button()
 
         try:
             self.window.TKroot.bind('<MouseWheel>', self._on_mousewheel)
