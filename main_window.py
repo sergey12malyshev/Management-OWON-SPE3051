@@ -1,137 +1,253 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Графический интерфейс для управления источником питания OWON SPE3051.
-Использует драйвер owon_ps.py и PySimpleGUI.
+Graphical user interface for controlling the OWON SPE3051 power supply.
+Uses the owon_ps.py driver and PySimpleGUI.
 """
+import os
+import sys
 import time
+import serial.tools.list_ports
 import PySimpleGUI as sg
 
-import sys
-import os
-
-# Добавляем папку субмодуля в путь поиска модулей
-_DRIVER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Owon-power-supply-driver')
+# Add the submodule directory to the module search path
+_DRIVER_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    'Owon-power-supply-driver'
+)
 if _DRIVER_DIR not in sys.path:
     sys.path.insert(0, _DRIVER_DIR)
 
-# Теперь импортируем класс
+# Import the driver class
 from owon_ps import OwonPowerSupply
 
 
+SPE3051_MAX_VOLTAGE_V = 30.0
+SPE3051_MAX_CURRENT_A = 5.0
+
+
+def get_available_ports():
+    """Return a sorted list of available COM ports."""
+    return sorted(p.device for p in serial.tools.list_ports.comports())
+
+
 class OwonPSUWindow:
-    """Класс главного окна управления SPE3051."""
+    """Main window class for controlling the SPE3051."""
 
-    # Константы для обновления интерфейса
-    READ_TIMEOUT_MS = 500          # Таймаут чтения событий (мс)
-    MEAS_UPDATE_INTERVAL_S = 0.5   # Интервал обновления измерений (с)
+    # UI update constants
+    READ_TIMEOUT_MS = 200          # Event read timeout (ms)
+    MEAS_UPDATE_INTERVAL_S = 0.5   # Measurement refresh interval (s)
 
-    def __init__(self, port='COM7'):
-        self.port = port
+    def __init__(self, default_port=None):
+        self.default_port = default_port
         self.psu = None
+        self.connected = False
         self.last_meas_time = 0
         self.window = None
 
-        # Попытка подключения к прибору
-        self._connect()
-
-    def _connect(self):
-        """Подключение к источнику питания через драйвер."""
-        import serial.tools.list_ports
-
-        # 1. Проверяем, что порт вообще существует
-        available = [p.device for p in serial.tools.list_ports.comports()]
-        if self.port not in available:
-            sg.popup_error(
-                f"COM-порт {self.port} не найден.\n"
-                f"Доступные порты: {available or 'нет'}"
-            )
-            self.psu = None
+    # ------------------------------------------------------------------
+    # Connection management
+    # ------------------------------------------------------------------
+    def _connect(self, port):
+        """Connect to the selected COM port and initialize the device."""
+        if not port:
+            self._set_status('No COM port selected', 'red')
             return
 
-        # 2. Пытаемся подключиться — позиционный аргумент, как в примере
-        try:
-            self.psu = OwonPowerSupply(self.port)   # <-- БЕЗ port=
-        except Exception as e:
-            sg.popup_error(
-                f"Не удалось открыть порт {self.port}.\nОшибка: {e!r}"
-            )
-            self.psu = None
+        if self.connected:
             return
 
-        # 3. Небольшая пауза — прибор «просыпается» после открытия порта
-        time.sleep(0.5)
-
-        # 4. Проверка связи и перевод в remote-режим
         try:
+            self.psu = OwonPowerSupply(port)  # Positional argument, as in the example
+            time.sleep(0.3)
+
             idn = self.psu.get_identity()
-            try:
-                self.psu.on_remote_mode()
-            except AttributeError:
-                pass  # метод опционален
-            print(f"Подключено: {idn}")
-        except Exception as e:
-            sg.popup_error(
-                f"Порт открыт, но прибор не отвечает.\nОшибка: {e!r}"
+            print(f"Connected: {idn}")
+
+            # Initialization sequence matching the working example
+            self.psu.on_remote_mode()
+            self.psu.output_off()
+            self.psu.set_voltage_limit(SPE3051_MAX_VOLTAGE_V)
+            self.psu.set_current_limit(SPE3051_MAX_CURRENT_A)
+
+            print(
+                "Limits after connection:",
+                self.psu.get_voltage_limit(),
+                self.psu.get_current_limit()
             )
+
+            self.connected = True
+            self.window['-CONNECT-'].update('Disconnect')
+            self.window['-PORT-'].update(disabled=True)
+            self.window['-REFRESH_PORTS-'].update(disabled=True)
+            self._set_controls_enabled(True)
+            self._set_status(f'Connected to {port}', 'light green')
+            self._update_measurements()
+
+        except Exception as e:
+            print(f"Connection error: {e!r}")
+            sg.popup_error(
+                f"Failed to connect to {port}.\n"
+                f"Error: {e!r}"
+            )
+            self._safe_disconnect()
+
+    def _disconnect(self):
+        """Safely disconnect and return the device to local mode."""
+        if self.psu:
+            try:
+                self.psu.output_off()
+            except Exception:
+                pass
+            try:
+                self.psu.on_local_mode()
+            except Exception:
+                pass
+        self._safe_disconnect()
+
+        if self.window:
+            self.window['-CONNECT-'].update('Connect')
+            self.window['-PORT-'].update(disabled=False)
+            self.window['-REFRESH_PORTS-'].update(disabled=False)
+            self._set_status('Disconnected', 'yellow')
+
+    def _safe_disconnect(self):
+        """Close the serial port without raising exceptions."""
+        if self.psu:
             try:
                 self.psu.disconnect()
             except Exception:
                 pass
-            self.psu = None
+        self.psu = None
+        self.connected = False
 
-        idn = self.psu.get_identity()
-        print(f"Подключено: {idn}")
+        if self.window:
+            self._set_controls_enabled(False)
+            self.window['-MEAS_VOLT-'].update('0.000 V')
+            self.window['-MEAS_CURR-'].update('0.000 A')
+            self.window['-MEAS_POWER-'].update('0.000 W')
 
-        self.psu.on_remote_mode()
-        self.psu.output_off()
-
-        self.psu.set_voltage_limit(30.0)
-        self.psu.set_current_limit(5.0)
-
-        print("Лимиты после подключения:",
-            self.psu.get_voltage_limit(),
-            self.psu.get_current_limit())
+    # ------------------------------------------------------------------
+    # UI construction and helpers
+    # ------------------------------------------------------------------
+    def setup_theme(self):
+        """Custom black-and-gray theme."""
+        sg.theme_add_new('BlackGray', {
+            'BACKGROUND': '#000000',        # window / frame background
+            'TEXT': '#DCDCDC',              # labels
+            'INPUT': '#2B2B2B',             # input field background
+            'TEXT_INPUT': '#FFFFFF',        # text inside inputs
+            'SCROLL': '#2B2B2B',
+            'BUTTON': ('#FFFFFF', '#4A4A4A'),   # (text, background) — gray buttons
+            'PROGRESS': ('#FFFFFF', '#4A4A4A'),
+            'BORDER': 1,
+            'SLIDER_DEPTH': 0,
+            'PROGRESS_DEPTH': 0,
+        })
+        sg.theme('BlackGray')
 
     def _build_layout(self):
-        """Создание layout'а окна."""
-        sg.theme('Dark Amber')
+        """Build the main window layout."""
+        self.setup_theme()
 
-        # Элементы отображения измеренных значений
-        meas_volt = sg.Text('0.000 V', size=(8, 1), font=('Helvetica', 16),
-                            key='-MEAS_VOLT-', text_color='yellow')
-        meas_curr = sg.Text('0.000 A', size=(8, 1), font=('Helvetica', 16),
-                            key='-MEAS_CURR-', text_color='cyan')
-        meas_power = sg.Text('0.000 W', size=(8, 1), font=('Helvetica', 16),
-                             key='-MEAS_POWER-', text_color='light green')
+        ports = get_available_ports()
+        if self.default_port and self.default_port in ports:
+            selected_port = self.default_port
+        elif ports:
+            selected_port = ports[0]
+        else:
+            selected_port = ''
 
-        # Поля ввода уставок
-        input_volt = sg.InputText(key='-SET_VOLT-', size=(8, 1), default_text='0.0')
-        input_curr = sg.InputText(key='-SET_CURR-', size=(8, 1), default_text='0.0')
+        # Measurement display fields
+        meas_volt = sg.Text(
+            '0.000 V', size=(9, 1), font=('Helvetica', 16),
+            key='-MEAS_VOLT-', text_color='yellow'
+        )
+        meas_curr = sg.Text(
+            '0.000 A', size=(9, 1), font=('Helvetica', 16),
+            key='-MEAS_CURR-', text_color='cyan'
+        )
+        meas_power = sg.Text(
+            '0.000 W', size=(9, 1), font=('Helvetica', 16),
+            key='-MEAS_POWER-', text_color='light green'
+        )
+
+        # Setpoint input fields
+        input_volt = sg.InputText(
+            key='-SET_VOLT-', size=(8, 1),
+            default_text='0.0', disabled=True
+        )
+        input_curr = sg.InputText(
+            key='-SET_CURR-', size=(8, 1),
+            default_text='0.0', disabled=True
+        )
 
         layout = [
-            [sg.Frame('Измерения', [
-                [sg.Text('Напряжение:', size=(12, 1)), meas_volt],
-                [sg.Text('Ток:', size=(12, 1)), meas_curr],
-                [sg.Text('Мощность:', size=(12, 1)), meas_power],
-            ])],
+            [sg.Frame('Connection', [
+                [
+                    sg.Text('COM port:', size=(10, 1)),
+                    sg.Combo(
+                        ports,
+                        default_value=selected_port,
+                        key='-PORT-',
+                        size=(18, 1),
+                        readonly=True
+                    ),
+                    sg.Button('Refresh', key='-REFRESH_PORTS-', size=(8, 1)),
+                    sg.Button('Connect', key='-CONNECT-', size=(8, 1)),
+                ],
+            ], expand_x=True)],
             [sg.HorizontalSeparator()],
-            [sg.Frame('Уставки', [
-                [sg.Text('Напряжение, V:', size=(12, 1)), input_volt],
-                [sg.Text('Ток, A:', size=(12, 1)), input_curr],
-                [sg.Button('Установить', key='-SET-', size=(12, 1)),
-                 sg.Button('Выход ВКЛ', key='-OUT_ON-', size=(12, 1)),
-                 sg.Button('Выход ВЫКЛ', key='-OUT_OFF-', size=(12, 1))],
-            ])],
+            [sg.Frame('Measurements', [
+                [sg.Text('Voltage:', size=(12, 1)), meas_volt],
+                [sg.Text('Current:', size=(12, 1)), meas_curr],
+                [sg.Text('Power:', size=(12, 1)), meas_power],
+            ], expand_x=True)],
             [sg.HorizontalSeparator()],
-            [sg.Text('Статус:', size=(8, 1)), sg.Text('', key='-STATUS-',
-                                                       text_color='yellow')],
+            [sg.Frame('Setpoints', [
+                [sg.Text('Voltage, V:', size=(12, 1)), input_volt],
+                [sg.Text('Current, A:', size=(12, 1)), input_curr],
+                [
+                    sg.Button('Apply', key='-SET-', size=(12, 1), disabled=True),
+                    sg.Button('Output ON', key='-OUT_ON-', size=(12, 1), disabled=True),
+                    sg.Button('Output OFF', key='-OUT_OFF-', size=(12, 1), disabled=True),
+                ],
+            ], expand_x=True)],
+            [sg.HorizontalSeparator()],
+            [
+                sg.Text('Status:', size=(8, 1)),
+                sg.Text('Disconnected', key='-STATUS-', text_color='yellow', size=(55, 1)),
+            ],
+            [
+                sg.Button('Refresh', key='-REFRESH-', size=(14, 1), disabled=True),
+                sg.Button('Exit', key='-EXIT-', size=(10, 1)),
+            ],
         ]
         return layout
 
+    def _set_controls_enabled(self, enabled):
+        """Enable or disable device-control widgets."""
+        if not self.window:
+            return
+
+        for key in ('-SET_VOLT-', '-SET_CURR-', '-SET-',
+                    '-OUT_ON-', '-OUT_OFF-', '-REFRESH-'):
+            try:
+                self.window[key].update(disabled=not enabled)
+            except Exception:
+                pass
+
+    def _set_status(self, message, color='yellow'):
+        """Update the status line."""
+        if self.window:
+            self.window['-STATUS-'].update(message, text_color=color)
+
+    # ------------------------------------------------------------------
+    # Device operations
+    # ------------------------------------------------------------------
     def _update_measurements(self):
-        """Запрос и обновление измеренных значений с прибора."""
-        if not self.psu:
+        """Read and display measured values from the device."""
+        if not self.connected or not self.psu:
             return
 
         try:
@@ -142,92 +258,120 @@ class OwonPSUWindow:
             self.window['-MEAS_CURR-'].update(f'{curr:.3f} A')
             self.window['-MEAS_POWER-'].update(f'{power:.3f} W')
         except Exception as e:
-            self._set_status(f'Ошибка измерения: {e}', 'red')
-
-    def _set_status(self, message, color='yellow'):
-        """Обновление строки статуса."""
-        if self.window:
-            self.window['-STATUS-'].update(message, text_color=color)
+            self._set_status(f'Measurement error: {e!r}', 'red')
 
     def _handle_set(self, values):
-        if not self.psu:
-            self._set_status('Прибор не подключён', 'red')
+        """Apply voltage and current setpoints."""
+        if not self.connected or not self.psu:
+            self._set_status('Device is not connected', 'red')
             return
 
         try:
             voltage = float(values['-SET_VOLT-'])
             current = float(values['-SET_CURR-'])
 
-            # Как в рабочем примере: сначала выход выкл и лимиты на максимум
-            #self.psu.output_off()
-            self.psu.set_voltage_limit(30.0)
-            self.psu.set_current_limit(5.0)
+            if not (0.0 <= voltage <= SPE3051_MAX_VOLTAGE_V):
+                raise ValueError(f'Voltage must be within 0..{SPE3051_MAX_VOLTAGE_V} V')
+            if not (0.0 <= current <= SPE3051_MAX_CURRENT_A):
+                raise ValueError(f'Current must be within 0..{SPE3051_MAX_CURRENT_A} A')
+
+            # Match the working example: keep maximum limits before applying setpoints
+            # self.psu.output_off()
+            self.psu.set_voltage_limit(SPE3051_MAX_VOLTAGE_V)
+            self.psu.set_current_limit(SPE3051_MAX_CURRENT_A)
 
             self.psu.set_voltage(voltage)
             self.psu.set_current(current)
 
-            # Обратное чтение — чтобы увидеть, что реально принял прибор
+            # Read back to verify what the device actually accepted
             v_set = self.psu.get_voltage()
             c_set = self.psu.get_current()
             v_lim = self.psu.get_voltage_limit()
             c_lim = self.psu.get_current_limit()
 
             self._set_status(
-                f'Задано: {v_set:.2f} В / {c_set:.2f} А '
-                f'(лимиты {v_lim:.2f} В / {c_lim:.2f} А)',
+                f'Set: {v_set:.2f} V / {c_set:.2f} A '
+                f'(limits {v_lim:.2f} V / {c_lim:.2f} A)',
                 'light green'
             )
-        except ValueError:
-            self._set_status('Ошибка: введите числовые значения', 'red')
+        except ValueError as e:
+            self._set_status(f'Input error: {e}', 'red')
         except Exception as e:
-            self._set_status(f'Ошибка установки: {e!r}', 'red')
+            self._set_status(f'Setpoint error: {e!r}', 'red')
 
     def _handle_output(self, turn_on):
-        """Включение или выключение выхода."""
-        if not self.psu:
-            self._set_status('Прибор не подключён', 'red')
+        """Turn the output on or off."""
+        if not self.connected or not self.psu:
+            self._set_status('Device is not connected', 'red')
             return
 
         try:
             if turn_on:
                 self.psu.output_on()
-                self._set_status('Выход включён', 'light green')
+                self._set_status('Output ON', 'light green')
             else:
                 self.psu.output_off()
-                self._set_status('Выход выключен', 'yellow')
+                self._set_status('Output OFF', 'yellow')
         except Exception as e:
-            self._set_status(f'Ошибка управления выходом: {e}', 'red')
+            self._set_status(f'Output control error: {e!r}', 'red')
 
+    # ------------------------------------------------------------------
+    # Main event loop
+    # ------------------------------------------------------------------
     def run(self):
-        """Запуск главного цикла обработки событий."""
-        self.window = sg.Window('OWON SPE3051 Control', self._build_layout(),
-                                finalize=True)
-
-        # Первичное обновление измерений
-        self._update_measurements()
+        """Start the main event loop."""
+        self.window = sg.Window(
+        'OWON SPE3051 Control',
+        self._build_layout(),
+        size=(450, 400),
+        finalize=True,
+        resizable=True,
+        element_justification='left',
+        )
 
         while True:
             event, values = self.window.read(timeout=self.READ_TIMEOUT_MS)
 
-            # Выход
             if event in (sg.WIN_CLOSED, '-EXIT-'):
                 break
 
-            # Обработка кнопок
-            if event == '-SET-':
+            if event == '-REFRESH_PORTS-':
+                ports = get_available_ports()
+                current = values['-PORT-']
+                if current not in ports:
+                    current = ports[0] if ports else ''
+                self.window['-PORT-'].update(values=ports, value=current)
+                self._set_status(
+                    f'Ports found: {len(ports)}' if ports else 'No COM ports found',
+                    'light green' if ports else 'red'
+                )
+
+            elif event == '-CONNECT-':
+                if not self.connected:
+                    self._connect(values['-PORT-'])
+                else:
+                    self._disconnect()
+
+            elif event == '-SET-':
                 self._handle_set(values)
+
             elif event == '-OUT_ON-':
                 self._handle_output(True)
+
             elif event == '-OUT_OFF-':
                 self._handle_output(False)
 
-            # Периодическое обновление измерений (неблокирующее)
+            elif event == '-REFRESH-':
+                self._update_measurements()
+
+            # Periodic measurement refresh
             now = time.time()
-            if now - self.last_meas_time >= self.MEAS_UPDATE_INTERVAL_S:
+            if (self.connected and
+                    now - self.last_meas_time >= self.MEAS_UPDATE_INTERVAL_S):
                 self._update_measurements()
                 self.last_meas_time = now
 
-        # Корректное закрытие
-        if self.psu:
-            self.psu.disconnect()
+        # Clean shutdown
+        if self.connected:
+            self._disconnect()
         self.window.close()

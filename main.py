@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# main.py
 """
 Точка входа для утилиты управления OWON SPE3051.
 """
@@ -9,10 +10,10 @@ from main_window import OwonPSUWindow
 
 def main():
     try:
-        app = OwonPSUWindow(port='COM7')  # Укажите ваш COM-порт
+        app = OwonPSUWindow()
         app.run()
     except Exception as e:
-        print(f"Критическая ошибка при запуске: {e}")
+        print(f"Критическая ошибка при запуске: {e!r}")
         sys.exit(1)
 
 
