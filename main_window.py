@@ -265,37 +265,32 @@ class OwonPSUWindow:
             pad=(6, 6)
         )
 
-        # --- Buttons grid (On/Off aligned with Display and Memory) ---
-        controls_frame = sg.Frame(
-            '', [
+        # --- Left column: control buttons ---
+        left_buttons_col = sg.Column(
+            [
+                [panel_button('V', '-BTN_V-'), panel_button('I', '-BTN_I-')],
+                [panel_button('OVP', '-BTN_OVP-'), panel_button('OCP', '-BTN_OCP-')],
                 [
-                    sg.Column([
-                        [panel_button('V', '-BTN_V-'), panel_button('I', '-BTN_I-')],
-                        [panel_button('OVP', '-BTN_OVP-'), panel_button('OCP', '-BTN_OCP-')],
-                        [
-                            panel_button('Display', '-BTN_DISPLAY-'),
-                            panel_button('Memory', '-BTN_MEMORY-'),
-                            sg.Button(
-                                'On/Off', key='-BTN_ONOFF-', size=(9, 1),
-                                font=('Segoe UI', 11, 'bold'),
-                                button_color=('#000000', '#A8A8A8'),
-                                disabled_button_color=btn_disabled_color,
-                                disabled=True,
-                                pad=(4, 4)
-                            ),
-                        ],
-                    ], background_color=panel_bg, pad=(4, 4)),
+                    panel_button('Display', '-BTN_DISPLAY-'),
+                    panel_button('Memory', '-BTN_MEMORY-'),
+                    sg.Button(
+                        'On/Off', key='-BTN_ONOFF-', size=(9, 1),
+                        font=('Segoe UI', 11, 'bold'),
+                        button_color=('#000000', '#A8A8A8'),
+                        disabled_button_color=btn_disabled_color,
+                        disabled=True,
+                        pad=(4, 4)
+                    ),
                 ],
             ],
             background_color=panel_bg,
-            border_width=0,
-            expand_x=True,
-            pad=(0, 0)
+            pad=(4, 4),
+            vertical_alignment='top'
         )
 
-        # --- Setpoint editor strip ---
-        editor_frame = sg.Frame(
-            '', [
+        # --- Right column: value selection editor (fills empty area) ---
+        right_editor_col = sg.Column(
+            [
                 [
                     sg.Text('Target:', size=(7, 1),
                             font=('Segoe UI', 10), text_color='#CCCCCC',
@@ -303,7 +298,18 @@ class OwonPSUWindow:
                     sg.Text('V', key='-TARGET-', size=(4, 1),
                             font=('Segoe UI', 10, 'bold'), text_color='#FFFF00',
                             background_color=panel_bg),
-                    sg.Text('Value:', size=(6, 1),
+                    sg.Text('Step:', size=(5, 1),
+                            font=('Segoe UI', 10), text_color='#CCCCCC',
+                            background_color=panel_bg),
+                    sg.Combo(['0.01', '0.1', '1.0'], default_value='0.1',
+                             key='-STEP-', size=(6, 1), readonly=True,
+                             font=input_font,
+                             background_color='#1E1E1E',
+                             text_color='#FFFFFF',
+                             pad=input_pad),
+                ],
+                [
+                    sg.Text('Value:', size=(7, 1),
                             font=('Segoe UI', 10), text_color='#CCCCCC',
                             background_color=panel_bg),
                     sg.InputText('0.0', key='-VALUE-', size=(10, 1),
@@ -317,39 +323,45 @@ class OwonPSUWindow:
                               font=('Segoe UI', 10, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
                               disabled_button_color=btn_disabled_color,
-                              disabled=True),
+                              disabled=True,
+                              pad=(4, 4)),
                     sg.Button('+', key='-KNOB_UP-', size=(3, 1),
                               font=('Segoe UI', 10, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
                               disabled_button_color=btn_disabled_color,
-                              disabled=True),
-                    sg.Text('Step:', size=(5, 1),
-                            font=('Segoe UI', 10), text_color='#CCCCCC',
-                            background_color=panel_bg),
-                    sg.Combo(['0.01', '0.1', '1.0'], default_value='0.1',
-                             key='-STEP-', size=(6, 1), readonly=True,
-                             font=input_font,
-                             background_color='#1E1E1E',
-                             text_color='#FFFFFF',
-                             pad=input_pad),
-                    sg.Button('Apply', key='-APPLY-', size=(7, 1),
-                              font=('Segoe UI', 10, 'bold'),
+                              disabled=True,
+                              pad=(4, 4)),
+                ],
+                [
+                    sg.Button('Apply', key='-APPLY-', size=(26, 1),
+                              font=('Segoe UI', 11, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
                               disabled_button_color=btn_disabled_color,
-                              disabled=True),
+                              disabled=True,
+                              expand_x=True,
+                              pad=(4, 4)),
                 ],
+            ],
+            background_color=panel_bg,
+            pad=((14, 4), (4, 4)),
+            vertical_alignment='top',
+            expand_x=True
+        )
+
+        controls_row = sg.Frame(
+            '', [
+                [left_buttons_col, right_editor_col],
             ],
             background_color=panel_bg,
             border_width=0,
             expand_x=True,
-            pad=(6, 2)
+            pad=(0, 0)
         )
 
         panel_frame = sg.Frame(
             '', [
                 [display_frame],
-                [controls_frame],
-                [editor_frame],
+                [controls_row],
             ],
             background_color=panel_bg,
             border_width=2,
@@ -662,7 +674,7 @@ class OwonPSUWindow:
             finalize=True,
             resizable=True,
             element_justification='center',
-            size=(590, 500),
+            size=(660, 440),
         )
 
         self._refresh_display()
