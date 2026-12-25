@@ -1,0 +1,3 @@
+[submodule "Owon-power-supply-driver"]
+	path = Owon-power-supply-driver
+	url = https://github.com/sergey12malyshev/Owon-power-supply-driver.git
