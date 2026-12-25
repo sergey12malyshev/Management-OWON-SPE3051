@@ -9,6 +9,8 @@ import sys
 import time
 import serial.tools.list_ports
 import PySimpleGUI as sg
+import webbrowser
+from version import __version__
 
 # Add the submodule directory to the module search path
 _DRIVER_DIR = os.path.join(
@@ -20,6 +22,7 @@ if _DRIVER_DIR not in sys.path:
 
 from owon_ps import OwonPowerSupply
 
+REPO_URL = 'https://github.com/sergey12malyshev/Management-OWON-SPE3051'
 
 SPE3051_MAX_VOLTAGE_V = 30.0
 SPE3051_MAX_CURRENT_A = 5.0
@@ -246,11 +249,11 @@ class OwonPSUWindow:
                         ],
                         [
                             sg.Text('0.00 V 0.000 A', key='-SET_DISP-', size=(17, 1),
-                                    font=('Consolas', 10, 'bold'),
+                                    font=('Consolas', 12, 'bold'),
                                     text_color='#FFFF00', background_color=sub_bg,
                                     justification='center'),
                             sg.Text('30.00 V 5.000 A', key='-LIM_DISP-', size=(17, 1),
-                                    font=('Consolas', 10, 'bold'),
+                                    font=('Consolas', 12, 'bold'),
                                     text_color='#FFFF00', background_color=sub_bg,
                                     justification='center'),
                         ],
@@ -333,7 +336,7 @@ class OwonPSUWindow:
                               pad=(4, 4)),
                 ],
                 [
-                    sg.Button('Apply', key='-APPLY-', size=(26, 1),
+                    sg.Button('Apply', key='-APPLY-', size=(18, 1),
                               font=('Segoe UI', 11, 'bold'),
                               button_color=('#000000', '#A8A8A8'),
                               disabled_button_color=btn_disabled_color,
@@ -380,12 +383,12 @@ class OwonPSUWindow:
                              size=(16, 1), readonly=True, font=input_font,
                              pad=input_pad),
                     sg.Button('Refresh', key='-REFRESH_PORTS-', size=(8, 1),
-                              font=('Segoe UI', 9)),
+                              font=('Segoe UI', 10)),
                     sg.Button('Connect', key='-CONNECT-', size=(10, 1),
-                              font=('Segoe UI', 9, 'bold')),
+                              font=('Segoe UI', 10,)),
                     sg.Push(),
                     sg.Button('Exit', key='-EXIT-', size=(6, 1),
-                              font=('Segoe UI', 9)),
+                              font=('Segoe UI', 10)),
                 ],
             ],
             background_color='#111111',
@@ -399,8 +402,18 @@ class OwonPSUWindow:
             [
                 sg.Text('Status:', size=(7, 1), font=('Segoe UI', 9),
                         text_color='#AAAAAA'),
-                sg.Text('Disconnected', key='-STATUS-', size=(50, 1),
+                sg.Text('Disconnected', key='-STATUS-', size=(28, 1),
                         font=('Segoe UI', 9), text_color='yellow'),
+                sg.Push(background_color='#060606'),
+                sg.Text(
+                    'GitHub Repository',
+                    key='-REPO_LINK-',
+                    font=('Segoe UI', 9, 'underline'),
+                    text_color='#4DA6FF',
+                    background_color='#060606',
+                    enable_events=True,
+                    tooltip=REPO_URL,
+                ),
             ],
         ]
         return layout
@@ -669,12 +682,12 @@ class OwonPSUWindow:
     # ------------------------------------------------------------------
     def run(self):
         self.window = sg.Window(
-            'OWON SPE3051 Panel',
+            f"OWON SPE3051 Panel v.{__version__}",
             self._build_layout(),
             finalize=True,
             resizable=True,
             element_justification='center',
-            size=(660, 440),
+            size=(660, 460),
         )
 
         self._refresh_display()
@@ -703,6 +716,9 @@ class OwonPSUWindow:
                     f'Ports found: {len(ports)}' if ports else 'No COM ports found',
                     'light green' if ports else 'red'
                 )
+
+            elif event == '-REPO_LINK-':
+                webbrowser.open(REPO_URL)
 
             elif event == '-CONNECT-':
                 if not self.connected:
