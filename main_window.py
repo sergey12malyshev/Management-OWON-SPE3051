@@ -218,10 +218,6 @@ class OwonPSUWindow:
                 sg.Text('Status:', size=(8, 1)),
                 sg.Text('Disconnected', key='-STATUS-', text_color='yellow', size=(55, 1)),
             ],
-            [
-                sg.Button('Refresh', key='-REFRESH-', size=(14, 1), disabled=True),
-                sg.Button('Exit', key='-EXIT-', size=(10, 1)),
-            ],
         ]
         return layout
 
@@ -323,7 +319,7 @@ class OwonPSUWindow:
         self.window = sg.Window(
         'OWON SPE3051 Control',
         self._build_layout(),
-        size=(450, 400),
+        size=(450, 380),
         finalize=True,
         resizable=True,
         element_justification='left',
@@ -360,9 +356,6 @@ class OwonPSUWindow:
 
             elif event == '-OUT_OFF-':
                 self._handle_output(False)
-
-            elif event == '-REFRESH-':
-                self._update_measurements()
 
             # Periodic measurement refresh
             now = time.time()
