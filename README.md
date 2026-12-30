@@ -23,7 +23,7 @@ A GUI for controlling the **OWON SPE3051** (30 V / 5 A) laboratory power supply 
 ```bash
 git clone --recursive https://github.com/sergey12malyshev/Management-OWON-SPE3051.git
 cd Management-OWON-SPE3051
-pip install PySimpleGUI pyserial
+pip install -r requirements.txt
 python main.py
 ```
 Select the COM port in the window → click "Connect" → adjust voltage/current.
