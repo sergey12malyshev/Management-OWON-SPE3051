@@ -2,7 +2,7 @@
 
 A GUI for controlling the **OWON SPE3051** (30 V / 5 A) laboratory power supply via USB (virtual COM port).
 
-![Screenshot](image/screen.png)
+<img src="image/screen.bmp" width="500">
 
 ## Features
 
